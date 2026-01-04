@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: product-config
+data:
+  mongodb-uri: "mongodb://mongodb-service:27017/ecommerce-products"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-config
+data:
+  mongodb-uri: "mongodb://mongodb-service:27017/ecommerce-orders"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-config
+data:
+  mongodb-uri: "mongodb://mongodb-service:27017/ecommerce-users"
+

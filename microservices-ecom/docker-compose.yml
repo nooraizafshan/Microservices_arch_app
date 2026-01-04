@@ -1,0 +1,209 @@
+version: '3.8'
+
+services:
+  # MongoDB for Product Service
+  mongodb-products:
+    image: mongo:7
+    container_name: mongodb-products
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-products-data:/data/db
+    networks:
+      - ecommerce-network
+
+  # MongoDB for Order Service
+  mongodb-orders:
+    image: mongo:7
+    container_name: mongodb-orders
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongodb-orders-data:/data/db
+    networks:
+      - ecommerce-network
+
+  # MongoDB for User Service
+  mongodb-users:
+    image: mongo:7
+    container_name: mongodb-users
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongodb-users-data:/data/db
+    networks:
+      - ecommerce-network
+
+  # Redis for Cart Service
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Product Service
+  product-service:
+    build: ./services/product-service
+    container_name: product-service
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - MONGODB_URI=mongodb://mongodb-products:27017/ecommerce-products
+      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME:-}
+      - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY:-}
+      - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET:-}
+    depends_on:
+      - mongodb-products
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Order Service
+  order-service:
+    build: ./services/order-service
+    container_name: order-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - MONGODB_URI=mongodb://mongodb-orders:27017/ecommerce-orders
+      - PRODUCT_SERVICE_URL=http://product-service:3001
+    depends_on:
+      - mongodb-orders
+      - product-service
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Cart Service
+  cart-service:
+    build: ./services/cart-service
+    container_name: cart-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      - REDIS_URL=redis://redis:6379
+      - PRODUCT_SERVICE_URL=http://product-service:3001
+    depends_on:
+      - redis
+      - product-service
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # User Service
+  user-service:
+    build: ./services/user-service
+    container_name: user-service
+    ports:
+      - "3004:3004"
+    environment:
+      - PORT=3004
+      - MONGODB_URI=mongodb://mongodb-users:27017/ecommerce-users
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - JWT_EXPIRES_IN=7d
+    depends_on:
+      - mongodb-users
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Admin Service
+  admin-service:
+    build: ./services/admin-service
+    container_name: admin-service
+    ports:
+      - "3005:3005"
+    environment:
+      - PORT=3005
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - ORDER_SERVICE_URL=http://order-service:3002
+      - PRODUCT_SERVICE_URL=http://product-service:3001
+      - USER_SERVICE_URL=http://user-service:3004
+    depends_on:
+      - order-service
+      - product-service
+      - user-service
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Seller Service
+  seller-service:
+    build: ./services/seller-service
+    container_name: seller-service
+    ports:
+      - "3006:3006"
+    environment:
+      - PORT=3006
+      - SELLER_USERNAME=${SELLER_USERNAME:-seller}
+      - SELLER_PASSWORD=${SELLER_PASSWORD:-seller123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - ORDER_SERVICE_URL=http://order-service:3002
+      - PRODUCT_SERVICE_URL=http://product-service:3001
+    depends_on:
+      - order-service
+      - product-service
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - PRODUCT_SERVICE_URL=http://product-service:3001
+      - ORDER_SERVICE_URL=http://order-service:3002
+      - CART_SERVICE_URL=http://cart-service:3003
+      - USER_SERVICE_URL=http://user-service:3004
+      - ADMIN_SERVICE_URL=http://admin-service:3005
+      - SELLER_SERVICE_URL=http://seller-service:3006
+    depends_on:
+      - product-service
+      - order-service
+      - cart-service
+      - user-service
+      - admin-service
+      - seller-service
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "8080:3001"
+    environment:
+      - NEXT_PUBLIC_API_GATEWAY_URL=http://localhost:3000
+      - NEXT_PUBLIC_CURRENCY=₹
+    depends_on:
+      - api-gateway
+    networks:
+      - ecommerce-network
+    restart: unless-stopped
+
+volumes:
+  mongodb-products-data:
+  mongodb-orders-data:
+  mongodb-users-data:
+  redis-data:
+
+networks:
+  ecommerce-network:
+    driver: bridge
+
